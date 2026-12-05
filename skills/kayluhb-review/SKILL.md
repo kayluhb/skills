@@ -165,9 +165,15 @@ Collect:
 
 Apply in a single pass in `<wt>`, file by file. Conflict rule: if a simplify edit and a review fix overlap in the same file, **the review fix wins** (correctness over style) — log the dropped simplify edit. Stale `old_string` → skip and log.
 
-### 6. Run checks (only if step 5 applied any edits)
+### 6. Run checks (when step 5 applied edits, or CI skips tests)
 
-**No edits → skip this step and step 7's commit.**
+First decide whether the PR's own CI runs the tests. Read the instruction files and the CI config for the trigger this PR uses (e.g. `.github/workflows/*` jobs on `pull_request`, with their path filters and branch conditions). If that leaves it unclear, look for a test job in `gh pr checks <n>`. Some repos run tests only on release PRs, on a schedule or by hand. Then nothing runs them on this PR unless the review does.
+
+- **Step 5 applied edits** → run every check below.
+- **No edits, and CI does not run the tests on this PR** → run the tests only (scoped as below). Do this on every PR, a teammate's too. CI still covers the checks it runs.
+- **No edits, and CI runs the tests** → skip this step and step 7's commit.
+
+A test that fails on code the review did not change is a finding. On the user's PR, fix it as step 5 fixes a verified finding, then re-run it. On a teammate's PR, add it to step 8's review with the failing test's name and error.
 
 Find the repository's own check commands — instruction files first, then the scripts in its manifest (`package.json`, `Makefile`, `pyproject.toml`, `justfile`, …). Run typecheck, tests and lint **concurrently** as separate parallel Bash calls in `<wt>`, not `&&`-chained.
 
@@ -177,9 +183,9 @@ Treat warnings as errors. Fix and re-run only the failed check.
 
 ### 7. Commit + push (user's PRs only)
 
-Stage only files touched by step 5. New commit (never amend). Push to the PR branch (never force).
+Stage only files touched by step 5 or by step 6's test fixes. New commit (never amend). Push to the PR branch (never force).
 
-Skip the commit if step 5 applied no edits. Still push if there are unpushed commits on the branch.
+Skip the commit if neither step 5 nor step 6 changed a file. Still push if there are unpushed commits on the branch.
 
 ```
 chore: review + simplify
@@ -253,7 +259,7 @@ Overview: <2-3 sentences>
 Subagents: N reported / N confirmed / N false positives
 Simplify: N style edits collected / N applied / N dropped (conflict)
 Threads: N open → N replied / N resolved-skipped
-Checks: typecheck ✓ / tests X/Y (<scope>) / lint ✓ (or "skipped — no edits")
+Checks: typecheck ✓ / tests X/Y (<scope>) / lint ✓ (or "tests only — CI skips them" / "skipped — no edits, CI runs tests")
 CI: <`gh pr checks <n>` summary — passing / failing (names) / pending>
 Actions: fixed [list], commit <hash>, review posted <url>, replied to N
 Issues created: #<n> <title>, ... (or "none")
