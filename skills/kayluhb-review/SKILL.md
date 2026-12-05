@@ -125,7 +125,7 @@ Otherwise, launch all applicable subagents **in a single message** (`subagent_ty
 
 | Subagent | Focus | Model | Diff file | Include when |
 |---|---|---|---|---|
-| Code quality | Bugs, logic, naming, silent failures, swallowed errors; does the change do what the PR description says | default | `pr<n>-full.diff` | Always |
+| Code quality | Bugs, logic, naming, silent failures, swallowed errors; does the change do what the PR description says; tries to disprove the description's claims about cause — see prompt below | default | `pr<n>-full.diff` | Always |
 | Security | Injection, secrets, OWASP, auth | default | `pr<n>-full.diff` | Always |
 | Project rules | The repository's own written rules — see prompt below | default | `pr<n>-full.diff` | The repo has instruction files (see below) |
 | Test coverage | Missing tests, weak assertions | `haiku` | `pr<n>-full.diff` (needs impl + test changes together) | Test or tested code changed |
@@ -138,6 +138,10 @@ Decide inclusion from the `--stat` file list (e.g. no UI files changed → skip 
 > Your working directory is `<wt>`, a checkout of PR #<n>'s branch; read surrounding code from there and nowhere else. Read `<scratchpad>/pr<n>-context.md` for what the PR is meant to do, then `<scratchpad>/pr<n>-<slice>.diff` — the diff for PR #<n>, already fetched and filtered. Review it for [dimension focus]. Only flag lines the diff adds or changes. Return findings as: `file:line`, exact verbatim snippet (1-5 lines), reason. If the diff's contents plainly belong to a different PR than #<n>, stop and report that instead of reviewing it.
 
 **Every finding must carry** `file:line`, the **exact code snippet** (verbatim, 1-5 lines), and why it's a problem. Findings without a verbatim snippet are discarded unverified.
+
+**Code quality prompt (append):** Treat every claim in the PR description about cause — "X differs because Y", "this can only happen when Z", "A and B use the same definition" — as a hypothesis to disprove, not a fact to confirm. For each claim, list the other ways the condition could arise, then look for them in the code. Look outside the diff too: the code that writes, edits, migrates or deletes the same data, and any admin or user screen that can change it. This matters most when the changed code states the claim as fact to its users (UI copy, an error message, a log line, an alert). If a claim can be false, report the line in the diff that depends on it.
+
+Do not name a PR claim in a reviewer's prompt as something to "check" or "verify". A reviewer told to verify a claim tends to confirm it. Give the reviewers the PR description (the context file) and this instruction, and let them find the claims.
 
 **Project rules prompt (append):** Instruction files are any of `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.github/copilot-instructions.md`, `.cursor/rules/*`, at the repo root and in each directory on the path to a changed file. Read them. List the rules that apply to the changed files — especially rules about migrations, schema, SQL, data access, cost, config, deployment and naming, which a general review misses. Check the diff against each listed rule. Cite the rule (file + heading or line) with each finding.
 
@@ -162,6 +166,7 @@ Verify each subagent's batch **as soon as it returns**, while slower reviewers a
 Collect:
 - **Simplify edits:** the `{file, old_string, new_string}` list from simplify-analysis (empty if skipped).
 - **Review fixes:** every verified finding from step 4 — including ones that would usually count as "out of scope" or "follow-up" (pre-existing lines the PR's own fix also applies to, missing tests, a11y gaps). The user's bar for "too large to fix now" is high: attempt the fix even when it looks like a real refactor. Only a finding that needs a decision only the user can make is raised with them instead — never deferred silently, never filed as an issue.
+- **"Unlikely in practice" is not a reason to skip.** If a verified finding names an input the code accepts (a zero, a null, an empty list, a tie, a value an admin can enter), fix it, even when you think real data will never hold that value. Skip a finding only when the code itself makes the input impossible (a type, a validator, a database constraint), and cite that line in the report. A guard that hides a valid value (`if (!x)` that also drops `0`) is a bug, not a deliberate guard. A second reviewer will find it, and the author then fixes it again.
 
 Apply in a single pass in `<wt>`, file by file. Conflict rule: if a simplify edit and a review fix overlap in the same file, **the review fix wins** (correctness over style) — log the dropped simplify edit. Stale `old_string` → skip and log.
 
@@ -264,6 +269,8 @@ Always run `gh pr checks <n>` for the CI line, even when no edits were made — 
 ## Pitfalls
 
 - Check authorship before touching anything
+- Never skip a verified finding because its input is "unlikely in practice". Fix it, unless the code itself makes the input impossible (step 5)
+- The PR description's claims about cause are hypotheses. The code quality reviewer tries to disprove them, also outside the diff. Never ask a reviewer to "verify" a named claim (step 3)
 - Pick `<wt>` (step 1) before reading or editing any file — the current checkout is often on an unrelated branch with uncommitted work, and verifying or editing there silently uses the wrong code
 - Every subagent prompt names `<wt>` as its working directory, including simplify-analysis
 - Load `asd-ste100` before you write the commit body, review, replies, issues, or a PR description update — not after, as a rewrite pass
