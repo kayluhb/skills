@@ -96,18 +96,20 @@ Write the diff to scratchpad files — never read it into the main context. Past
 **Diff filenames must be PR-scoped.** The scratchpad is session-scoped, so several reviews running concurrently in one session share it. A fixed name like `full.diff` gets silently overwritten by a sibling review. Always include the PR number:
 
 ```bash
+bash -s <<'EOF'
 PR_FILES=$(git -C <wt> diff --name-only $(git -C <wt> merge-base origin/<baseRefName> origin/<headRefName>) origin/<headRefName>)
 git -C <wt> diff --stat <from> origin/<headRefName> -- $PR_FILES
 git -C <wt> diff <from> origin/<headRefName> -- $PR_FILES > <scratchpad>/pr<n>-full.diff
 UI_FILES=$(printf '%s\n' $PR_FILES | grep -E '\.(tsx|jsx|vue|svelte|html|css|scss)$')
 [ -n "$UI_FILES" ] && git -C <wt> diff <from> origin/<headRefName> -- $UI_FILES > <scratchpad>/pr<n>-ui.diff
+EOF
 ```
 
-Run these in one Bash call (the later commands reuse `PR_FILES`). An empty `UI_FILES` means no UI changed — skip accessibility.
+Run the whole block in one Bash call, as written, through `bash -s` (the later commands reuse `PR_FILES`). The Bash tool may run zsh, and zsh does not split `$PR_FILES` into separate paths. Keep the quotes on `'EOF'` so your shell passes the block to bash unchanged. An empty `UI_FILES` means no UI changed — skip accessibility.
 
 The base is always `origin/<baseRefName>` — **stacked PRs target another branch**, and diffing them against `main` pulls in the parent PR's changes.
 
-Read only the `--stat` output: it gives the changed-line count (step 3's dispatch mode) and the changed-file list (which dimensions apply). **Sanity-check:** the file list in `pr<n>-full.diff` must match the `--stat` output. If it doesn't, another agent clobbered the file — regenerate it.
+Read only the `--stat` output: it gives the changed-line count (step 3's dispatch mode) and the changed-file list (which dimensions apply). **Sanity-check:** an empty `--stat` is a failure, not a PR with no changes — the file list did not split into separate paths. Fix how the block ran and run it again. (Only an incremental review whose new commits touch no PR file can have an empty `--stat`.) Then the file list in `pr<n>-full.diff` must match the `--stat` output. If it doesn't, another agent clobbered the file — regenerate it.
 
 **Simplify-analysis (user's PRs only, background).** Dispatch one subagent (Agent tool, `subagent_type: general-purpose`, `run_in_background: true`):
 
@@ -286,6 +288,7 @@ Always run `gh pr checks <n>` for the CI line, even when no edits were made — 
 - Find open threads with GraphQL `reviewThreads.isResolved`, not the REST comments endpoint (no resolved flag, 30 per page)
 - The diff lives in scratchpad files — subagents Read it from there; never paste diff content into prompts or read `pr<n>-full.diff` into the main context
 - Diff filenames are PR-scoped (`pr<n>-full.diff`) because the scratchpad is shared across concurrent reviews
+- The Bash tool may run zsh, which does not word-split an unquoted variable. git then gets one bad pathspec and writes an empty diff with no error. Run a multi-file list through bash (step 2's `bash -s` block) or pass it with `-z`/`xargs -0`. An empty `--stat` means the split failed
 - Diff against `origin/<baseRefName>`, not a hardcoded `origin/main` — stacked PRs have a different base. This applies to **both** the step 2 diff **and** the `--base=origin/<baseRefName>` passed to simplify-analysis
 - An incremental diff is limited to the PR's own files, so a base-branch merge into the PR doesn't pull unrelated changes into review
 - Keep the skill generic: check commands, test scoping and project rules come from the repository at run time, never from this file
