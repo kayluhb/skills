@@ -111,7 +111,7 @@ The base is always `origin/<baseRefName>` — **stacked PRs target another branc
 
 Read only the `--stat` output: it gives the changed-line count (step 3's dispatch mode) and the changed-file list (which dimensions apply). **Sanity-check:** an empty `--stat` is a failure, not a PR with no changes — the file list did not split into separate paths. Fix how the block ran and run it again. (Only an incremental review whose new commits touch no PR file can have an empty `--stat`.) Then the file list in `pr<n>-full.diff` must match the `--stat` output. If it doesn't, another agent clobbered the file — regenerate it.
 
-**Simplify-analysis (user's PRs only, background).** Dispatch one subagent (Agent tool, `subagent_type: general-purpose`, `run_in_background: true`):
+**Simplify-analysis (user's PRs only, background).** If the stat shows **<600 changed lines**, do not dispatch this subagent: step 3's combined reviewer collects the style edits. Otherwise dispatch one subagent (Agent tool, `subagent_type: general-purpose`, `model: sonnet`, `run_in_background: true`). The style rules are mechanical, so a smaller model is sufficient:
 
 > Work in `<wt>` — `cd` there first; every file you read must be under it. Invoke the Skill tool with `skill: "kayluhb-simplify"` and `args: "<headRefName> --base=origin/<baseRefName> --analyze"`. Run the full pipeline in analysis-only mode — collect style-rule edits across the branch's changed files (diffed against `origin/<baseRefName>`, not `main`) but apply nothing, run no checks, make no commit. Return the full edit list and per-rule counts.
 
@@ -121,9 +121,18 @@ Do not wait for simplify. Dispatch review subagents (step 3) as soon as the diff
 
 ### 3. Dispatch review subagents (parallel)
 
-**Tiny-PR fast path:** if the stat shows **<300 changed lines**, dispatch **one combined subagent** covering all applicable dimensions — spin-up overhead dominates on small diffs.
+**Small-PR fast path:** if the stat shows **<600 changed lines**, dispatch **one combined subagent** covering all applicable dimensions — spin-up overhead dominates on small diffs. On a user's PR, the same subagent also collects the style edits. Add this to its prompt:
 
-Otherwise, launch all applicable subagents **in a single message** (`subagent_type: general-purpose`, `run_in_background: true` — so step 4 verifies each as it lands).
+> Also invoke the Skill tool with `skill: "kayluhb-simplify"` and `args: "<headRefName> --base=origin/<baseRefName> --analyze"`. Scan inline: dispatch no subagent. Apply nothing. Return the `{file, old_string, new_string}` edit list and the per-rule counts, apart from the review findings.
+
+**Branch already reviewed in this session:** a fresh-context reviewer (for example, the final review of a plan) can have read this same branch earlier in the session, with its findings fixed. In that case, dispatch two subagents only:
+
+1. Code quality, as below. Add the earlier findings to its prompt as "already found and fixed", so it looks elsewhere. Keep this reviewer: a second read of the logic finds bugs the first read missed.
+2. One combined subagent for security, project rules, test coverage and accessibility.
+
+A review by the author of the code does not count. If the head commit changed by more than the fixes since that review, do a normal dispatch.
+
+In all other cases, launch all applicable subagents **in a single message** (`subagent_type: general-purpose`, `run_in_background: true` — so step 4 verifies each as it lands).
 
 | Subagent | Focus | Model | Diff file | Include when |
 |---|---|---|---|---|
