@@ -40,6 +40,7 @@ Defaults for every repository. A repository's own `CLAUDE.md`, `AGENTS.md` and l
 
 - Never amend, force-push, or stash or reset uncommitted work, unless I ask.
 - Stage only the files you changed for the task. Check them for secrets, and never commit `.env`.
+- Put every git worktree in the project's own `.claude/worktrees/<name>`, for example `hydrogen/.claude/worktrees/<name>`. If git does not ignore that folder, add it to `.git/info/exclude`.
 - Do not assume the base branch is `main`. Use the PR's real base, and diff against `origin/<base>`.
 - When you push new changes to a PR, update its description to match. Correct what is now wrong and keep the rest.
 - On my PRs, fix verified findings in the PR. Do not open issues for them. Ask me only when the decision is mine.
@@ -50,6 +51,10 @@ Defaults for every repository. A repository's own `CLAUDE.md`, `AGENTS.md` and l
 - For PR descriptions, commit bodies, review comments, emails and docs, use the `asd-ste100` skill if it is installed.
 - Otherwise: short sentences, active voice, plain words, one term per concept, no idioms.
 - Treat claims about cause as hypotheses. Check them against the code before you state them.
+
+## Visual design
+
+- Never put a solid accent border on a single side of a rounded element (for example `border-top` or `border-left` with `border-radius`). This applies to everything: UI code, pages, slides, videos, docs. Use a uniform border on all sides, or no border.
 
 ## Security
 
