@@ -59,7 +59,7 @@ Skip this in **repo mode** or **analysis-only mode** — in repo mode it's a no-
 find . -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" -o -name "*.py" \) \
   ! -name "*.test.*" ! -name "*.spec.*" ! -name "test_*.py" ! -name "*_test.py" ! -name "conftest.py" \
   ! -path "*/node_modules/*" ! -path "*/dist/*" ! -path "*/.cache/*" ! -path "*/build/*" \
-  ! -path "*/.venv/*" ! -path "*/.worktrees/*" ! -path "*/__pycache__/*"
+  ! -path "*/.venv/*" ! -path "*/.worktrees/*" ! -path "*/.claude/worktrees/*" ! -path "*/__pycache__/*"
 ```
 
 **Branch mode:** write the branch's diff to a scratchpad file, filtered by pathspec — not by a separate prose instruction that can be skipped. Resolve `BASE_REF` per the rules above, then **always diff against `origin/<base>`, never a local branch ref** — a stale local branch (behind its `origin/` counterpart) silently pulls in every commit merged since your last fetch, inflating a small change into a full-branch diff:

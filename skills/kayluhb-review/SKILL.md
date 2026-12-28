@@ -115,20 +115,20 @@ Read only the `--stat` output: it gives the changed-line count (step 3's dispatc
 
 > Work in `<wt>` — `cd` there first; every file you read must be under it. Invoke the Skill tool with `skill: "kayluhb-simplify"` and `args: "<headRefName> --base=origin/<baseRefName> --analyze"`. Run the full pipeline in analysis-only mode — collect style-rule edits across the branch's changed files (diffed against `origin/<baseRefName>`, not `main`) but apply nothing, run no checks, make no commit. Return the full edit list and per-rule counts.
 
-On an incremental re-review, simplify still runs against the full PR base: its earlier edits are already applied, so it only finds what the new commits added. Teammate's PR → skip simplify.
+On an incremental re-review, this subagent still runs against the full PR base: its earlier edits are already applied, so it only finds what the new commits added. The combined reviewer of step 3 scans only the incremental diff. Teammate's PR → skip simplify.
 
 Do not wait for simplify. Dispatch review subagents (step 3) as soon as the diff is written. The working tree stays pristine (nothing applied), so verification can start the moment the first reviewer lands.
 
 ### 3. Dispatch review subagents (parallel)
 
-**Small-PR fast path:** if the stat shows **<600 changed lines**, dispatch **one combined subagent** covering all applicable dimensions — spin-up overhead dominates on small diffs. On a user's PR, the same subagent also collects the style edits. Add this to its prompt:
+**Small-PR fast path:** if the stat shows **<600 changed lines**, dispatch **one combined subagent** covering all applicable dimensions — spin-up overhead dominates on small diffs. On a user's PR that changes a non-test JS/TS or Python file, the same subagent also collects the style edits. Add this to its prompt:
 
-> Also invoke the Skill tool with `skill: "kayluhb-simplify"` and `args: "<headRefName> --base=origin/<baseRefName> --analyze"`. Scan inline: dispatch no subagent. Apply nothing. Return the `{file, old_string, new_string}` edit list and the per-rule counts, apart from the review findings.
+> Also invoke the Skill tool with `skill: "kayluhb-simplify"` and `args: "<headRefName> --base=origin/<baseRefName> --analyze"`. Scan inline: dispatch no subagent. Apply nothing. If the review is incremental, scan only the lines in `<scratchpad>/pr<n>-full.diff`, because the earlier review covered the rest. If there is nothing to scan, return an empty edit list and continue the review. Return the `{file, old_string, new_string}` edit list and the per-rule counts, apart from the review findings.
 
-**Branch already reviewed in this session:** a fresh-context reviewer (for example, the final review of a plan) can have read this same branch earlier in the session, with its findings fixed. In that case, dispatch two subagents only:
+**Branch already reviewed in this session (600 or more changed lines; below that, use the fast path):** a fresh-context reviewer (for example, the final review of a plan) can have read this same branch earlier in the session, with its findings fixed. In that case, dispatch only two review subagents, in a single message (`subagent_type: general-purpose`, `run_in_background: true`). On a user's PR, step 2's simplify-analysis still runs beside them:
 
-1. Code quality, as below. Add the earlier findings to its prompt as "already found and fixed", so it looks elsewhere. Keep this reviewer: a second read of the logic finds bugs the first read missed.
-2. One combined subagent for security, project rules, test coverage and accessibility.
+1. Code quality, as below. Add the earlier findings to its prompt, each with the commit that fixed it, or marked as open. Tell it not to report a fixed problem again, but to review the fix commits as new code: no reviewer has read them. Keep this reviewer: a second read of the logic finds bugs the first read missed.
+2. One combined subagent (default model) for security, project rules, test coverage and accessibility. Include only the dimensions that the table below includes, with their diff files and prompts.
 
 A review by the author of the code does not count. If the head commit changed by more than the fixes since that review, do a normal dispatch.
 
@@ -172,10 +172,10 @@ Verify each subagent's batch **as soon as it returns**, while slower reviewers a
 ### 5. Merge edits and apply (user's PRs only)
 
 - **Teammate's PR** → change nothing. Skip to step 8.
-- **User's PR** → wait for simplify-analysis and all reviewers, then proceed.
+- **User's PR** → wait for all reviewers, and for simplify-analysis if step 2 dispatched it, then proceed.
 
 Collect:
-- **Simplify edits:** the `{file, old_string, new_string}` list from simplify-analysis (empty if skipped).
+- **Simplify edits:** the `{file, old_string, new_string}` list from simplify-analysis, or from the combined reviewer on a small PR (empty if neither collected any).
 - **Review fixes:** every verified finding from step 4 — including ones that would usually count as "out of scope" or "follow-up" (pre-existing lines the PR's own fix also applies to, missing tests, a11y gaps). The user's bar for "too large to fix now" is high: attempt the fix even when it looks like a real refactor. Only a finding that needs a decision only the user can make is raised with them instead — never deferred silently, never filed as an issue.
 - **"Unlikely in practice" is not a reason to skip.** If a verified finding names an input the code accepts (a zero, a null, an empty list, a tie, a value an admin can enter), fix it, even when you think real data will never hold that value. Skip a finding only when the code itself makes the input impossible (a type, a validator, a database constraint), and cite that line in the report. A guard that hides a valid value (`if (!x)` that also drops `0`) is a bug, not a deliberate guard. A second reviewer will find it, and the author then fixes it again.
 
