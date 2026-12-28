@@ -44,6 +44,15 @@
       "skills": [
         "./skills/standup"
       ]
+    },
+    {
+      "name": "land-approved-prs",
+      "source": "./",
+      "strict": false,
+      "description": "Finish your approved GitHub PRs: address the comments and nits, merge the minor ones, and label the rest for re-review.",
+      "skills": [
+        "./skills/land-approved-prs"
+      ]
     }
   ]
 }
